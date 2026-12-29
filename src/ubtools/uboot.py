@@ -1,5 +1,6 @@
 __all__ = ["UBoot"]
 
+import itertools
 import re
 import serial
 import struct
@@ -307,15 +308,20 @@ class UBoot:
             index = 0
             first = True
             try:
-                for (value, ) in struct.iter_unpack(pack_format, data):
-                    cmd = f"mw{size_modifier} {adr + index:x} {value:x}"
+                values = (value for (value, ) in struct.iter_unpack(pack_format, data))
+                for value, group in itertools.groupby(values):
+                    count = sum(1 for _ in group)
+                    if count == 1:
+                        cmd = f"mw{size_modifier} {adr + index:x} {value:x}"
+                    else:
+                        cmd = f"mw{size_modifier} {adr + index:x} {value:x} {count:x}"
                     self.send_command(cmd)
                     if first:
                         code = self.get_exit_code()
                         if code != 0:
                             raise UBootCommandExitCodeError(command=cmd, exit_code=code)
                         first = False
-                    index += step
+                    index += count * step
                     if progress_file is not None:
                         percent = index * 100 // length
                         print(f"\r{message} {percent:3d}%", end="", flush=True, file=progress_file)
