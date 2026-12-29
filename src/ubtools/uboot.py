@@ -201,7 +201,7 @@ class UBoot:
                 raise
             return False
 
-    def _validate_transfer(self, data: memoryview, adr: int, bit_width: int) -> tuple[str, str]:
+    def _validate_transfer(self, data: memoryview, adr: int, bit_width: int) -> tuple[int, int, str, str]:
         match bit_width:
             case 64:
                 pack_format = "<Q"
@@ -218,13 +218,14 @@ class UBoot:
             case _:
                 raise ValueError(f"{bit_width}-bit memory access is not supported")
 
+        length = len(data)
         step = bit_width // 8
         if adr % step != 0:
             raise ValueError(f"Address must be aligned to {bit_width} bits")
-        if len(data) % step != 0:
+        if length % step != 0:
             raise ValueError(f"Data size must be aligned to {bit_width} bits")
 
-        return pack_format, size_modifier
+        return length, step, pack_format, size_modifier
 
     # Memory Read
 
@@ -237,9 +238,7 @@ class UBoot:
         self._transfer(self._read_raw, memoryview(data), adr, bit_width, progress_file)
 
     def _read_raw(self, data: memoryview, adr: int, bit_width: int, progress_file=None) -> None:
-        pack_format, size_modifier = self._validate_transfer(data, adr, bit_width)
-        length = len(data)
-        step = bit_width // 8
+        length, step, pack_format, size_modifier = self._validate_transfer(data, adr, bit_width)
         if length != 0:
             message = f"Reading {hex(length)} bytes from address {hex(adr)} using {bit_width}-bit reads..."
             cmd = f"md{size_modifier} {adr:x} {length // step:x}"
@@ -302,9 +301,7 @@ class UBoot:
         self._transfer(self._write_raw, memoryview(data), adr, bit_width, progress_file)
 
     def _write_raw(self, data: memoryview, adr: int, bit_width: int, progress_file=None) -> None:
-        pack_format, size_modifier = self._validate_transfer(data, adr, bit_width)
-        length = len(data)
-        step = bit_width // 8
+        length, step, pack_format, size_modifier = self._validate_transfer(data, adr, bit_width)
         if length != 0:
             message = f"Writing {hex(length)} bytes to address {hex(adr)} using {bit_width}-bit writes..."
             index = 0
